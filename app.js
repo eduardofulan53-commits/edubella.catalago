@@ -1,11 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const seed=window.EDUBELLA_SEED;
+const cloud=window.OnlineCatalog;
+const seed={categories:[],products:[],banner:{}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const priceText=p=>p===null||p===undefined?'Preço a confirmar':Number(p).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const allowedImage=s=>typeof s==='string'&&(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)||s==='assets/banner.jpg'||s==='assets/banner.webp'||s==='assets/banner.png')?s:'';
+const allowedImage=s=>typeof s==='string'&&(cloud.imagePath(s)||/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)||s==='assets/banner.jpg'||s==='assets/banner.webp'||s==='assets/banner.png')?s:'';
 const makePlaceholder=()=>'<div class="photo-placeholder"><img src="assets/logo.png" alt=""><span>Foto em preparação</span></div>';
 let state=clone(seed), category='Todos', query='', shown=24, adminShown=50, activeTab='products', editingId=null, editPhoto='', editColors=[], editSizes=[], bannerImage='', confirmAction=null, toastTimer;
 let dbPromise;
@@ -19,7 +20,6 @@ function openDB(){
  return dbPromise;
 }
 async function readStore(){try{const db=await openDB();return await new Promise((res,rej)=>{const r=db.transaction('catalog','readonly').objectStore('catalog').get('data');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch{return null}}
-async function persist(){try{const db=await openDB();await new Promise((res,rej)=>{const tx=db.transaction('catalog','readwrite');tx.objectStore('catalog').put(clone(state),'data');tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)});return true}catch{try{localStorage.setItem('edubella-demo-v1',JSON.stringify(state));return true}catch{toast('A alteração está na sessão atual, mas o navegador não conseguiu salvá-la. Exporte um backup.');return false}}}
 function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4200)}
 function niceName(s){return String(s).toLocaleLowerCase('pt-BR').replace(/(^|\s)(\p{L})/gu,(m,a,b)=>a+b.toLocaleUpperCase('pt-BR')).replace(/\b(ref|rf|bc|ls)\b/gi,x=>x.toUpperCase())}
 function swatches(colors,detail=false){if(!colors?.length)return '<span class="colors-pending">Cores a cadastrar</span>';return colors.map(c=>'<span class="color-dot" style="background:'+esc(c.hex)+'" title="'+esc(c.name)+'" aria-label="'+esc(c.name)+'"></span>'+(detail?'<span style="font-size:12px;margin-right:6px">'+esc(c.name)+'</span>':'')).join('')}
@@ -52,7 +52,8 @@ function setCategory(c,scroll=true){category=c;shown=24;renderCatalog();const bu
 function clearFilters(){query='';$('catalogSearch').value='';setCategory('Todos')}
 function openProduct(id){let p=state.products.find(p=>p.id===id);if(!p)return;$('detailCategory').textContent=p.category;$('detailName').textContent=niceName(p.name);$('detailImage').innerHTML=p.image?'<img class="detail-photo" src="'+esc(p.image)+'" alt="'+esc(p.name)+'">':'<div class="detail-placeholder">'+makePlaceholder()+'</div>';$('detailPrice').innerHTML=priceMarkup(p);$('detailColors').innerHTML='<div class="color-row">'+swatches(p.colors,true)+'</div>';$('detailSizes').innerHTML=sizesMarkup(p.sizes);$('productDialog').showModal()}
 function showCatalog(){ $('adminView').hidden=true;$('catalogView').hidden=false;$('footerAdmin').hidden=false;renderHero();renderCatalog();window.scrollTo({top:0,behavior:'instant'})}
-function showAdmin(){ $('catalogView').hidden=true;$('adminView').hidden=false;$('searchStrip').hidden=true;$('footerAdmin').hidden=true;adminShown=50;renderAdmin();setTab('products');window.scrollTo({top:0,behavior:'instant'})}
+function showAdmin(){
+ if(!cloud.authorized||!adminLoaded){if(!$('login').open)$('login').showModal();return} $('catalogView').hidden=true;$('adminView').hidden=false;$('searchStrip').hidden=true;$('footerAdmin').hidden=true;adminShown=50;renderAdmin();setTab('products');window.scrollTo({top:0,behavior:'instant'})}
 function nav(to){if(to==='admin'){if(location.hash!=='#admin')location.hash='admin';else showAdmin()}else{if(location.hash==='#admin')location.hash='catalogo';else showCatalog()}}
 function catOptions(){return state.categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')}
 function renderStats(){
@@ -87,15 +88,25 @@ function toggleSize(s){s=cleanSize(s);if(!s)return;if(editSizes.includes(s)){edi
 function addCustomSize(){let s=cleanSize($('sizeName').value);if(!s)return;if(!editSizes.includes(s)){if(editSizes.length>=40)return toast('Limite de 40 tamanhos.');editSizes.push(s)}$('sizeName').value='';renderEditSizes()}
 function fileToImage(file){return new Promise((res,rej)=>{if(!file)return res('');if(!['image/jpeg','image/png','image/webp'].includes(file.type))return rej(new Error('Escolha uma imagem JPG, PNG ou WebP.'));if(file.size>10*1024*1024)return rej(new Error('Limite de 10 MB por imagem.'));let r=new FileReader();r.onerror=()=>rej(Error('Não foi possível abrir a imagem.'));r.onload=()=>{let image=new Image();image.onload=()=>res(r.result);image.onerror=()=>rej(Error('Imagem inválida.'));image.src=r.result};r.readAsDataURL(file)})}
 function askConfirm(title,message,action){$('confirmTitle').textContent=title;$('confirmMessage').textContent=message;confirmAction=action;$('confirmDialog').showModal()}
-async function changed(msg){let ok=await persist();renderCatalog();renderAdmin();if(ok&&msg)toast(msg)}
+let adminLoaded=false,busy=false,loadId=0;
+async function refresh(privileged){
+ const n=++loadId;
+ const data=await cloud.load(privileged);
+ if(n!==loadId)return false;
+ state=data;adminLoaded=privileged;
+ $('loading').hidden=true;renderHero();renderCatalog();if(privileged)renderAdmin();return true
+}
+async function save(fn,msg,after){
+ if(busy)return;
+ busy=true;let done=false;
+ const submit=$('productForm').querySelector('[type=submit]');submit.disabled=true;
+ try{await fn();done=true;after?.();await refresh(true);toast(msg)}
+ catch(e){let message=done?'Salvo. Recarregue para ver os dados atualizados.':e.message;
+ if($('editDialog').open)alert(message);else toast(message)}
+ finally{busy=false;submit.disabled=false}
+}
 function populateBanner(){let b=state.banner;$('bannerEyebrow').value=b.eyebrow;$('bannerTitle').value=b.title;$('bannerDescription').value=b.description;$('bannerFile').value='';bannerImage=b.image||'';renderBannerPreview()}
 function renderBannerPreview(){$('bannerPreview').style.backgroundImage='url("'+(allowedImage(bannerImage)||'assets/banner.webp')+'")'}
-function sanitize(data){
- if(!data||!Array.isArray(data.products)||!Array.isArray(data.categories)||!data.banner||data.products.length>10000||data.categories.length>200)throw Error('Arquivo de catálogo inválido.');
- const cats=[...new Set(data.categories.map(c=>String(c).trim().slice(0,50)).filter(c=>c&&c!=='Todos'&&c!=='Novidades'))];if(!cats.length)throw Error('Nenhuma categoria válida.');
- let ids=new Set();let prods=data.products.map(p=>{let id=String(p.id??'').trim().slice(0,50),name=String(p.name??'').trim().slice(0,120);if(!id||!name||ids.has(id)||!cats.includes(p.category))throw Error('Há produtos com código duplicado, nome ou categoria inválida.');ids.add(id);let price=p.price===null||p.price===''?null:Number(p.price);if(price!==null&&(!Number.isFinite(price)||price<0))throw Error('Preço inválido.');return {id,name,category:p.category,price,active:p.active!==false,new:p.new===true,image:allowedImage(p.image),sizes:cleanSizes(p.sizes),colors:Array.isArray(p.colors)?p.colors.filter(c=>c&&/^#[0-9a-fA-F]{6}$/.test(c.hex)).slice(0,40).map(c=>({hex:c.hex,name:String(c.name||c.hex).slice(0,30)})):[]}});
- return {products:prods,categories:cats,banner:{eyebrow:String(data.banner.eyebrow||seed.banner.eyebrow).slice(0,60),title:String(data.banner.title||seed.banner.title).slice(0,100),description:String(data.banner.description||seed.banner.description).slice(0,220),image:allowedImage(data.banner.image)}}
-}
 function bind(){
  $('categoryBar').addEventListener('click',e=>{let b=e.target.closest('[data-category]');if(b)setCategory(b.dataset.category)});
  $('productGrid').addEventListener('click',e=>{let b=e.target.closest('[data-product]');if(b)openProduct(b.dataset.product)});
@@ -106,7 +117,13 @@ function bind(){
  for(let dlg of [$('productDialog'),$('editDialog')])dlg.addEventListener('click',e=>{if(e.target===dlg){let r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}});
  $('addProduct').onclick=()=>showEdit(null);$('adminMore').onclick=()=>{adminShown+=50;renderAdminTable()};for(let id of ['adminSearch','adminCategory','adminStatus'])$(id).addEventListener(id==='adminSearch'?'input':'change',()=>{adminShown=50;renderAdminTable()});
  document.querySelector('.admin-tabs').addEventListener('click',e=>{let t=e.target.closest('[data-tab]');if(t)setTab(t.dataset.tab)});
- $('adminTable').addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;let {edit,toggle,delete:del}=b.dataset;if(edit)showEdit(edit);if(toggle){let p=state.products.find(x=>x.id===toggle);if(p){p.active=!p.active;changed(p.active?'Produto exibido no catálogo.':'Produto ocultado.')}}if(del){let p=state.products.find(x=>x.id===del);if(p)askConfirm('Excluir produto?','O produto '+niceName(p.name)+' será removido desta demonstração.',()=>{state.products=state.products.filter(x=>x.id!==del);return changed('Produto excluído.')})}});
+ $('adminTable').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const {edit,toggle,delete:del}=b.dataset,p=state.products.find(x=>x.id===(edit||toggle||del));if(!p)return;
+ if(edit)showEdit(edit);
+ if(toggle)save(()=>cloud.toggleProduct(p),'Visibilidade atualizada.');
+ if(del)askConfirm('Excluir produto?',p.name+' será removido do catálogo.',()=>save(()=>cloud.deleteProduct(p),'Produto excluído.'));
+ };
  $('productFile').onchange=async e=>{try{let image=await fileToImage(e.target.files[0]);if(image){editPhoto=image;renderEditPhoto()}}catch(err){toast(err.message)}};
  $('removePhoto').onclick=()=>{editPhoto='';$('productFile').value='';renderEditPhoto()};
  $('addColor').onclick=()=>{let hex=$('colorPicker').value,name=$('colorName').value.trim()||hex.toUpperCase();if(editColors.some(c=>c.hex.toLowerCase()===hex.toLowerCase()))return toast('Essa cor já foi adicionada.');if(editColors.length>=40)return toast('Limite de 40 cores.');editColors.push({hex,name});$('colorName').value='';renderEditColors()};
@@ -115,19 +132,42 @@ function bind(){
  $('editSizes').addEventListener('click',e=>{let b=e.target.closest('[data-remove-size]');if(b)toggleSize(b.dataset.removeSize)});
  $('addSize').onclick=addCustomSize;
  $('sizeName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addCustomSize()}};
- $('productForm').onsubmit=async e=>{e.preventDefault();let id=$('productCode').value.trim(),name=$('productName').value.trim(),cat=$('productCategory').value,price=$('productPrice').value===''?null:Number($('productPrice').value);if(!id||!name||!state.categories.includes(cat))return toast('Preencha nome, código e categoria.');if(state.products.some(p=>p.id===id&&p.id!==editingId))return toast('Esse código já está cadastrado.');if(price!==null&&(!Number.isFinite(price)||price<0))return toast('Preço inválido.');let p={id,name,category:cat,price,colors:clone(editColors),sizes:orderedSizes(editSizes),image:editPhoto,active:$('productActive').checked,new:$('productNew').checked},idx=state.products.findIndex(p=>p.id===editingId);if(idx>=0)state.products[idx]=p;else state.products.unshift(p);$('editDialog').close();await changed('Produto salvo.')};
- $('categoryForm').onsubmit=async e=>{e.preventDefault();let value=$('categoryName').value.trim();if(!value||['todos','novidades',...state.categories.map(normalize)].includes(normalize(value)))return toast('Essa categoria já existe ou é reservada.');state.categories.push(value);$('categoryName').value='';await changed('Categoria adicionada.')};
- $('categoryList').addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;let {rename,removeCat}=b.dataset;if(rename){let val=prompt('Novo nome da categoria:',rename)?.trim();if(!val||val===rename)return;if(val.length>50||['todos','novidades',...state.categories.filter(c=>c!==rename).map(normalize)].includes(normalize(val)))return toast('Nome inválido ou já utilizado.');state.categories=state.categories.map(c=>c===rename?val:c);state.products.forEach(p=>{if(p.category===rename)p.category=val});if(category===rename)category=val;changed('Categoria renomeada.')}if(removeCat&&!state.products.some(p=>p.category===removeCat))askConfirm('Excluir categoria?','A categoria '+removeCat+' será removida.',()=>{state.categories=state.categories.filter(c=>c!==removeCat);return changed('Categoria excluída.')})});
+ $('productForm').onsubmit=async e=>{e.preventDefault();let id=$('productCode').value.trim(),name=$('productName').value.trim(),cat=$('productCategory').value,price=$('productPrice').value===''?null:Number($('productPrice').value);if(!id||!name||!state.categories.includes(cat))return toast('Preencha nome, código e categoria.');if(state.products.some(p=>p.id===id&&p.id!==editingId))return toast('Esse código já está cadastrado.');if(price!==null&&(!Number.isFinite(price)||price<0))return toast('Preço inválido.');let p={id,name,category:cat,price,colors:clone(editColors),sizes:orderedSizes(editSizes),image:editPhoto,active:$('productActive').checked,new:$('productNew').checked};const old=state.products.find(x=>x.id===editingId);
+ await save(()=>cloud.saveProduct(p,old,Math.min(0,...state.products.map(x=>x.position))-1),'Produto salvo.',()=>$('editDialog').close())};
+ $('categoryForm').onsubmit=async e=>{e.preventDefault();let value=$('categoryName').value.trim();if(!value||['todos','novidades',...state.categories.map(normalize)].includes(normalize(value)))return toast('Essa categoria já existe ou é reservada.');await save(()=>cloud.createCategory(value,Math.max(0,...state.categoryRows.map(x=>x.position))+1),'Categoria adicionada.',()=>$('categoryName').value='')};
+ $('categoryList').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const {rename,removeCat}=b.dataset,c=state.categoryRows.find(x=>x.name===(rename||removeCat));if(!c)return;
+ if(rename){const val=prompt('Novo nome da categoria:',rename)?.trim();if(!val||val===rename)return;
+ if(val.length>50||['todos','novidades',...state.categories.map(normalize)].includes(normalize(val)))return toast('Nome inválido ou já utilizado.');
+ save(()=>cloud.renameCategory(c,val),'Categoria renomeada.')}
+ if(removeCat)askConfirm('Excluir categoria?',removeCat,()=>save(()=>cloud.deleteCategory(c),'Categoria excluída.'))
+ };
  $('bannerFile').onchange=async e=>{try{let img=await fileToImage(e.target.files[0]);if(img){bannerImage=img;renderBannerPreview()}}catch(err){toast(err.message)}};
  $('removeBannerImage').onclick=()=>{bannerImage='';$('bannerFile').value='';renderBannerPreview()};
- $('bannerForm').onsubmit=async e=>{e.preventDefault();state.banner={eyebrow:$('bannerEyebrow').value.trim(),title:$('bannerTitle').value.trim(),description:$('bannerDescription').value.trim(),image:bannerImage};renderHero();await changed('Banner salvo.')};
- $('exportData').onclick=()=>{let url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download='edubella-catalogo-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Backup exportado.')};
- $('importData').onchange=async e=>{let file=e.target.files[0];e.target.value='';if(!file)return;try{let imported=sanitize(JSON.parse(await file.text()));askConfirm('Importar catálogo?','Esta ação substitui o catálogo local atual por '+imported.products.length+' modelos.',()=>{state=imported;category='Todos';return changed('Catálogo importado.')})}catch(err){toast(err.message||'Arquivo inválido.')}};
- $('resetData').onclick=()=>askConfirm('Restaurar demonstração?','Todos os dados e fotografias locais adicionados serão removidos. Exporte um backup antes, se necessário.',()=>{state=clone(seed);category='Todos';return changed('Demonstração restaurada.')});
+ $('bannerForm').onsubmit=async e=>{e.preventDefault();const banner={eyebrow:$('bannerEyebrow').value.trim(),title:$('bannerTitle').value.trim(),description:$('bannerDescription').value.trim(),image:bannerImage};await save(()=>cloud.saveBanner(banner,state.banner),'Banner salvo.');populateBanner()};
+ async function exportCatalog(local){
+ let data=state;
+ if(local){data=await readStore();if(!data)try{data=JSON.parse(localStorage.getItem('edubella-demo-v1'))}catch{}if(!data)return toast('Nenhuma edição local neste navegador.')}
+ let url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download=local?'edubella-local.json':'edubella-catalogo-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Backup exportado.')};
+ $('exportData').onclick=()=>exportCatalog(false);
+ $('exportLocal').onclick=()=>exportCatalog(true);
+ $('login').onclose=()=>{$('password').value='';$('loginError').textContent='';if(!adminLoaded)nav('catalog')};
+ $('loginForm').onsubmit=async e=>{
+ e.preventDefault();const btn=e.currentTarget.querySelector('.primary-button');btn.disabled=true;$('loginError').textContent='Entrando…';
+ try{await cloud.login($('email').value.trim(),$('password').value);if(!$('login').open){await cloud.logout();return}
+ if(await refresh(true)){if(!$('login').open){location.reload();return}$('login').close();showAdmin()}}
+ catch(err){$('loginError').textContent=err.status===400?'Confira o e-mail e a senha.':err.message}
+ finally{btn.disabled=false;$('password').value=''}
+ };
+ $('logout').onclick=()=>{cloud.logout();location.replace(location.pathname)};
  $('confirmCancel').onclick=()=>{$('confirmDialog').close();confirmAction=null};$('confirmYes').onclick=async()=>{let fn=confirmAction;confirmAction=null;$('confirmDialog').close();if(fn)await fn()};
 }
 async function init(){
- bind();let saved=await readStore();if(!saved){try{saved=JSON.parse(localStorage.getItem('edubella-demo-v1')||'null')}catch{}}if(saved){try{state=sanitize(saved)}catch{toast('O catálogo salvo não pôde ser carregado. Exibindo a versão inicial.')}}renderHero();renderCatalog();if(location.hash==='#admin')showAdmin();
- if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+ bind();
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ try{await refresh(false)}catch{$('loading').innerHTML='Não foi possível carregar o catálogo. <button class="text-button" id="retry">Tentar novamente</button>';$('retry').onclick=()=>location.reload()}
+ if(location.hash==='#admin')showAdmin();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!cloud.authorized&&!$('login').open)refresh(false).catch(()=>{})});
 }
 init();
