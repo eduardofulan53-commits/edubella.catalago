@@ -70,7 +70,8 @@ window.OnlineCatalog = (() => {
   if(old)return mutate('edubella_products','PATCH',filters('id',old.id,old.revision),payload);
   return mutate('edubella_products','POST','',{...payload,position});
  }
- return {ready,registrations:()=>readPages('edubella_registrations','select=first_name,last_name,kind,city,email,promoter&order=created_at.desc,id.asc',true),get authorized(){return admin},imagePath,imageURL,login,logout,load,saveProduct,
+ return {ready,unread:()=>readPages('edubella_registrations','select=id&kind=eq.candidate&reviewed_notice=eq.false&order=created_at.desc,id.asc',true),
+ acknowledge:id=>mutate('edubella_registrations','PATCH',filters('id',id),{reviewed_notice:true}),registrations:()=>readPages('edubella_registrations','select=id,first_name,last_name,kind,city,email,promoter,phone,decision,reviewed_notice&order=created_at.desc,id.asc',true),get authorized(){return admin},imagePath,imageURL,login,logout,load,saveProduct,
   toggleProduct:p=>mutate('edubella_products','PATCH',filters('id',p.id,p.revision),{active:!p.active}),
   deleteProduct:p=>mutate('edubella_products','DELETE',filters('id',p.id,p.revision)),
   createCategory:(name,position)=>mutate('edubella_categories','POST','',{name,position}),

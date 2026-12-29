@@ -53,7 +53,7 @@ function clearFilters(){query='';$('catalogSearch').value='';setCategory('Todos'
 function openProduct(id){let p=state.products.find(p=>p.id===id);if(!p)return;$('detailCategory').textContent=p.category;$('detailName').textContent=niceName(p.name);$('detailImage').innerHTML=p.image?'<img class="detail-photo" src="'+esc(p.image)+'" alt="'+esc(p.name)+'">':'<div class="detail-placeholder">'+makePlaceholder()+'</div>';$('detailPrice').innerHTML=priceMarkup(p);$('detailColors').innerHTML='<div class="color-row">'+swatches(p.colors,true)+'</div>';$('detailSizes').innerHTML=sizesMarkup(p.sizes);$('productDialog').showModal()}
 function showCatalog(){ $('adminView').hidden=true;$('catalogView').hidden=false;$('adminOpen').hidden=!(cloud.authorized&&adminLoaded);renderHero();renderCatalog();window.scrollTo({top:0,behavior:'instant'})}
 function showAdmin(){
- if(!cloud.authorized||!adminLoaded){if(!$('login').open)$('login').showModal();return} $('catalogView').hidden=true;$('adminView').hidden=false;$('searchStrip').hidden=true;$('adminOpen').hidden=true;adminShown=50;renderAdmin();setTab('products');window.scrollTo({top:0,behavior:'instant'})}
+ if(!cloud.authorized||!adminLoaded){if(!$('login').open)$('login').showModal();return} $('catalogView').hidden=true;$('adminView').hidden=false;$('searchStrip').hidden=true;$('adminOpen').hidden=true;adminShown=50;renderAdmin();setTab('products');registrations.check();window.scrollTo({top:0,behavior:'instant'})}
 function nav(to){if(to==='admin'){if(location.hash!=='#admin')location.hash='admin';else showAdmin()}else{if(location.hash==='#admin')location.hash='catalogo';else showCatalog()}}
 function catOptions(){return state.categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')}
 function renderStats(){
@@ -188,15 +188,35 @@ const registrations=(()=>{
  }
  function filter(){
  const k=byId('regKind').value,q=key(byId('regSearch').value);
- const list=rows.filter(r=>(!k||r.kind===k)&&key([r.first_name,r.last_name,r.email,r.city,r.promoter].join(' ')).includes(q));
- byId('regList').innerHTML=list.map(r=>'<div class="regLine"><div><strong>'+esc(r.first_name+' '+r.last_name)+'</strong><br>'+esc(r.email)+'<br>'+esc(r.city)+(r.promoter?' · '+esc(r.promoter):'')+'</div><span>'+labels[r.kind]+'</span></div>').join('')||'<p class="muted">'+(rows.length?'Nenhum resultado.':'Ainda não há cadastros.')+'</p>';
+ const list=rows.filter(r=>(!k||r.kind===k||r.kind==='candidate'&&((k==='pending'&&r.decision==='pending')||(k==='unread'&&!r.reviewed_notice)))&&key([r.first_name,r.last_name,r.email,r.city,r.promoter].join(' ')).includes(q));
+ byId('regList').innerHTML=list.map(r=>'<div class="regLine"><div><strong>'+esc(r.first_name+' '+r.last_name)+'</strong><br>'+esc(r.email)+'<br>'+esc(phone(r.phone))+'<br>'+esc(r.city)+(r.promoter?' · '+esc(r.promoter):'')+'</div><span>'+labels[r.kind]+(r.kind==='candidate'?'<small>'+({pending:'Pendente',approved:'Aprovada',declined:'Desaprovada'})[r.decision]+'</small>'+(!r.reviewed_notice?'<button class="text-button" data-ack="'+esc(r.id)+'">Marcar como lida</button>':''):'')+'</span></div>').join('')||'<p class="muted">'+(rows.length?'Nenhum resultado.':'Ainda não há cadastros.')+'</p>';
  }
  async function load(){
  if(!cloud.authorized)return;
  byId('regInfo').textContent='Consultando cadastros…';
- try{const result=await cloud.registrations();if(!cloud.authorized)return;rows=result;draw();byId('regInfo').textContent=''}
+ try{const result=await cloud.registrations();if(!cloud.authorized)return;rows=result;draw();notice(rows.filter(r=>r.kind==="candidate"&&!r.reviewed_notice).length);byId('regInfo').textContent=''}
  catch{byId('regInfo').textContent='Não foi possível atualizar. Tente novamente.'}
  }
+ function phone(v){
+ let n=v.replace(/\D/g,'');if(n.startsWith('55')&&n.length>=12)n=n.slice(2);
+ n=n.slice(0,11);if(n.length<3)return n;
+ const number=n.slice(2);
+ return '('+n.slice(0,2)+') '+(number.length<=4?number:number.slice(0,-4)+'-'+number.slice(-4))
+ }
+ byId('regPhone').oninput=e=>{e.target.value=phone(e.target.value)};
+ const noticeButton=byId('regAlerts');
+ function notice(n){noticeButton.hidden=!n;noticeButton.textContent=n===1?'1 nova interessada · Ver cadastro':n+' novas interessadas · Ver cadastros'}
+ noticeButton.onclick=()=>{byId('regKind').value='unread';byId('regSearch').value='';setTab('people');byId('regList').scrollIntoView({block:'center'})};
+ byId('regList').onclick=async e=>{
+ const btn=e.target.closest('[data-ack]');if(!btn)return;
+ btn.disabled=true;
+ try{await cloud.acknowledge(btn.dataset.ack);await load()}catch{btn.disabled=false;toast('Não foi possível marcar como lida.')}
+ };
+ async function check(){
+ if(document.hidden||!cloud.authorized||byId('adminView').hidden)return;
+ try{const list=await cloud.unread();if(cloud.authorized)notice(list.length)}catch{noticeButton.hidden=false;noticeButton.textContent='Avisos indisponíveis · Consultar cadastros'}
+ }
+ setInterval(check,60000);document.addEventListener('visibilitychange',check);
  const dialog=byId('regPreview'),form=byId('regForm');
  function select(kind){
  form.reset();form.hidden=!kind;byId('chooseKind').hidden=!!kind;byId('regResult').textContent='';
@@ -214,6 +234,6 @@ const registrations=(()=>{
  };
  form.onsubmit=e=>{e.preventDefault();form.reset();byId('regResult').textContent='Teste concluído. Nenhum dado foi enviado.'};
  byId('regKind').onchange=filter;byId('regSearch').oninput=filter;byId('regReload').onclick=load;
- return {load}
+ return {load,check}
 })();
 init();
