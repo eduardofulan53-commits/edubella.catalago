@@ -1,4 +1,4 @@
-const CACHE='edubella-catalog-v1-1';
+const CACHE='edubella-catalog-v1-2';
 const FILES=['./','./index.html','./styles.css','./app.js','./catalog-data.js','./manifest.webmanifest','./assets/logo.png','./assets/logo-completo.png','./assets/icon-192.png','./assets/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(async cache=>{await cache.addAll(FILES);try{await cache.add('./assets/banner.webp')}catch{}}).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('edubella-catalog-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
