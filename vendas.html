@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#8e2566">
+<title>Minhas vendas · Edubella</title>
+<link rel="icon" href="assets/icon-192.png"><link rel="stylesheet" href="styles.css">
+<script defer src="backend-config.js"></script><script defer src="online-catalog.js?v=6"></script><script defer src="vendas.js"></script>
+<style>
+body{background:#fcfafb}header{background:white;border-bottom:1px solid var(--line)}header div,main{max-width:1060px;margin:auto;padding:18px 24px}header div,.line,.pick,.buttons{display:flex;align-items:center;justify-content:space-between;gap:10px}header img{width:123px}a,summary,.link{color:var(--brand-dark);font-weight:600;font-size:14px;cursor:pointer}h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.04em;margin:5px 0 15px}h2{font-size:20px;margin:0 0 12px;letter-spacing:-.02em}p{margin:6px 0}small,.hint{font-size:13px;color:#736570;display:block}.heroSales{background:linear-gradient(115deg,#661540,#932968);color:white;border-radius:18px;padding:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px;font-variant-numeric:tabular-nums}.heroSales strong{display:block;font-size:clamp(20px,3vw,30px);line-height:1.2;overflow-wrap:anywhere}.heroSales span{font-size:14px;color:#ffebf7}.balance{grid-column:1/-1;display:flex;gap:12px;justify-content:space-between;border-top:1px solid #ffffff45;padding-top:14px;flex-wrap:wrap}.balance b{display:block}.panel{background:white;border:1px solid var(--line);padding:22px;border-radius:16px;min-width:0}main>details{margin:12px 0 20px}.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}.side{display:grid;gap:14px;min-width:0}label{display:block;font-size:14px;font-weight:600;margin-top:12px}label input,label select{display:block;font-weight:400;margin-top:4px;font-size:16px;min-width:0}#options{max-height:335px;overflow-y:auto;overscroll-behavior:contain;margin-top:10px}.pick{width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 3px;font-size:14px}.pick:hover,.pick:focus-visible{background:var(--soft)}.pick span{flex:1;min-width:0;overflow-wrap:anywhere}.pick b{display:grid;place-items:center;border-radius:50%;background:var(--rose);color:var(--brand-dark);width:34px;height:34px;font-size:22px}.pick img{width:42px;height:52px;object-fit:contain;border-radius:5px}.item,.record{border-bottom:1px solid var(--line);padding:12px 0;font-size:14px;overflow-wrap:anywhere}.item label{margin:0;font-size:12px}.item .line{margin-top:6px}.item input{max-width:118px}.steps{display:flex;gap:3px;align-items:center}.steps button{background:var(--rose);border-radius:8px;width:34px;height:40px;color:var(--brand-dark);font-size:20px}.steps input[type=number]{width:55px;text-align:center;padding:6px;appearance:textfield}.steps input::-webkit-inner-spin-button{appearance:none}.buttons{flex-wrap:wrap;margin-top:12px}.primary-button{width:100%;margin-top:12px}.modes{display:flex;background:var(--soft);padding:4px;border-radius:10px;margin-bottom:12px}.modes button{flex:1;font-size:14px;font-weight:600;padding:10px 3px;border-radius:7px}.modes [aria-pressed=true]{background:var(--brand-dark);color:white}.sum{font-size:18px;margin-top:12px}.link{padding:6px 0}.delete,#error{color:#a32943}#error:empty{display:none}#preview{color:var(--brand-dark);margin-top:12px;font-weight:600;font-size:14px}.history{margin-top:18px}.history summary{padding:6px 0}.history h2{margin:0}.history .line{flex-wrap:wrap}#message{margin:10px 0;color:#802559}#local{margin:12px 0}#archive{margin-top:14px}button,a{touch-action:manipulation}
+@media(max-width:740px){header div,main{padding:14px}.heroSales{grid-template-columns:repeat(2,minmax(0,1fr));padding:17px}.heroSales>div:first-child{grid-column:1/-1}.heroSales>div:first-child strong{font-size:30px}.balance{font-size:14px}.balance span{font-size:12px}.layout{display:block}.panel{padding:15px}.side{margin-top:12px}#options{max-height:245px}.heroSales strong{font-size:19px}.heroSales span{font-size:13px}.history .line{gap:5px}.item .line{flex-wrap:wrap}}
+</style></head>
+<body><header><div><a href="./"><img src="assets/logo.png" alt="Edubella"></a><a href="./">← Voltar ao catálogo</a></div></header>
+<main><h1>Minhas vendas</h1>
+<section id="totals" class="heroSales" aria-label="Resumo das vendas"></section>
+<details><summary>Como é feita a conta?</summary><p>A porcentagem vale sobre todo o valor vendido no período. Até R$ 500,00, você recebe 30%. De R$ 500,01 a R$ 1.000,00, recebe 35%. Acima disso, recebe 40%.</p><p>O disponível é o que você já recebeu, descontado o repasse total à Edubella. Não considera gastos ou repasses anteriores. Se a comissão mudar, os valores são recalculados.</p></details>
+<p class="hint" id="local">Registros só neste navegador. Quem usar este aparelho poderá vê-los. Limpar os dados do navegador apaga o histórico.</p>
+<div id="message" role="status"></div>
+<div class="layout">
+<section class="panel"><h2 id="title">Registrar venda</h2>
+<div class="modes"><button id="single" aria-pressed="true">Por venda</button><button id="batch" aria-pressed="false">Do caderno</button></div>
+<p class="hint" id="help">Adicione as peças de uma venda.</p>
+<label>Buscar produto<input id="search" type="search" placeholder="Nome ou código"></label>
+<label>Categoria<select id="category"><option value="">Todas as categorias</option></select></label>
+<div class="line"><small id="count" role="status">Carregando produtos…</small><button class="link" id="cartJump">Ver itens (0) ↓</button></div>
+<div id="options"></div></section>
+<div class="side"><section id="cartPanel" class="panel"><div class="line"><h2>Itens do lançamento</h2><button class="link" id="clear">Limpar</button></div>
+<div id="cart"></div><div class="line sum"><b>Subtotal</b><strong id="subtotal"></strong></div>
+<label id="dateLabel">Data da venda<input type="date" id="date" required></label>
+<label>Pagamento<select id="payment"><option value="">Selecione</option><option value="full">Recebi tudo</option><option value="partial">Recebi uma parte</option><option value="none">Ainda não recebi</option></select></label>
+<label id="amountLabel" hidden>Valor recebido (R$)<input inputmode="decimal" id="paid" placeholder="0,00"></label>
+<div id="preview"></div><p id="error" role="alert"></p>
+<button id="save" class="primary-button">Registrar venda</button><button class="link" id="cancel" hidden>Cancelar edição</button></section></div></div>
+<section class="panel history"><div class="line"><h2>Histórico do período</h2><button id="closePeriod" class="link">Encerrar período</button></div>
+<div id="records"></div><div id="archive"></div><div class="buttons"><button id="download" class="outline-button">Baixar relatório</button></div></section>
+</main></body></html>

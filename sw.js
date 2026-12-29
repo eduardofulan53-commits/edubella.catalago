@@ -1,5 +1,5 @@
-const CACHE='edubella-catalog-v6';
-const FILES=['./','./index.html','./styles.css','./app.js?v=6','./backend-config.js','./online-catalog.js?v=6','./manifest.webmanifest','./assets/logo.png','./assets/logo-completo.png','./assets/icon-192.png','./assets/icon-512.png'];
+const CACHE='edubella-catalog-v7';
+const FILES=['./','./vendas.html','./vendas.js','./index.html','./styles.css','./app.js?v=6','./backend-config.js','./online-catalog.js?v=6','./manifest.webmanifest','./assets/logo.png','./assets/logo-completo.png','./assets/icon-192.png','./assets/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(async cache=>{await cache.addAll(FILES);try{await cache.add('./assets/banner.webp')}catch{}}).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('edubella-catalog-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{if(event.request.method!=='GET'||new URL(event.request.url).origin!==location.origin)return;event.respondWith(fetch(event.request).then(resp=>{if(resp.ok){const copy=resp.clone();caches.open(CACHE).then(c=>c.put(event.request,copy))}return resp}).catch(async()=>await caches.match(event.request)||(event.request.mode==='navigate'?await caches.match('./index.html'):Response.error())))});
