@@ -69,7 +69,7 @@ function renderAdmin(){
  renderStats();let cat=$('adminCategory').value;$('adminCategory').innerHTML='<option value="">Todas as categorias</option>'+catOptions();if(state.categories.includes(cat))$('adminCategory').value=cat;
  renderAdminTable();renderCategoryList();
 }
-function setTab(t){activeTab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('.admin-panel').forEach(p=>p.hidden=p.id!=='panel-'+t);if(t==='banner')populateBanner();if(t==='categories')renderCategoryList()}
+function setTab(t){activeTab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));document.querySelectorAll('.admin-panel').forEach(p=>p.hidden=p.id!=='panel-'+t);if(t==='people')registrations.load();if(t==='banner')populateBanner();if(t==='categories')renderCategoryList()}
 function renderCategoryList(){
  $('categoryList').innerHTML=state.categories.map(c=>{let n=state.products.filter(p=>p.category===c).length;return '<div class="category-item"><div><strong>'+esc(c)+'</strong> <span>('+n+' modelos)</span></div><div class="table-actions"><button data-rename="'+esc(c)+'">Renomear</button><button class="delete" data-remove-cat="'+esc(c)+'" '+(n?'disabled title="Mova os produtos antes de excluir"':'')+'>Excluir</button></div></div>'}).join('')
 }
@@ -170,4 +170,50 @@ async function init(){
  if(location.hash==='#admin')showAdmin();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!cloud.authorized&&!$('login').open)refresh(false).catch(()=>{})});
 }
+'use strict';
+const registrations=(()=>{
+ const byId=id=>document.getElementById(id);
+ const team=['Alessandro Fulan','Marcia Ferreira','Jorge Ramos','Elton','Bárbara Fulan','Eduardo Fulan'];
+ const labels={seller:'Revendedora',candidate:'Interessada'};
+ const key=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ let rows=[];
+ const group=(list,field)=>{const m=new Map();for(const row of list){let name=row[field].trim(),k=key(name);if(!m.has(k))m.set(k,{name,count:0});m.get(k).count++}return [...m.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'pt-BR'))};
+ function draw(){
+ const sellers=rows.filter(r=>r.kind==='seller'),cities=group(rows,'city');
+ byId('regStats').innerHTML=[['Cadastros',rows.length],['Revendedoras',sellers.length],['Interessadas',rows.length-sellers.length],['Cidades',cities.length]].map(([l,n])=>'<div class="stat"><span>'+l+'</span><strong>'+n+'</strong></div>').join('');
+ const line=(s,n)=>'<div class="regLine"><span>'+esc(s)+'</span><strong>'+n+'</strong></div>';
+ byId('regTeam').innerHTML=team.map(t=>line(t,sellers.filter(r=>r.promoter===t).length)).join('');
+ byId('regCities').innerHTML=cities.map(c=>line(c.name,c.count)).join('')||'<p class="muted">Nenhuma cidade cadastrada.</p>';
+ filter();
+ }
+ function filter(){
+ const k=byId('regKind').value,q=key(byId('regSearch').value);
+ const list=rows.filter(r=>(!k||r.kind===k)&&key([r.first_name,r.last_name,r.email,r.city,r.promoter].join(' ')).includes(q));
+ byId('regList').innerHTML=list.map(r=>'<div class="regLine"><div><strong>'+esc(r.first_name+' '+r.last_name)+'</strong><br>'+esc(r.email)+'<br>'+esc(r.city)+(r.promoter?' · '+esc(r.promoter):'')+'</div><span>'+labels[r.kind]+'</span></div>').join('')||'<p class="muted">'+(rows.length?'Nenhum resultado.':'Ainda não há cadastros.')+'</p>';
+ }
+ async function load(){
+ if(!cloud.authorized)return;
+ byId('regInfo').textContent='Consultando cadastros…';
+ try{const result=await cloud.registrations();if(!cloud.authorized)return;rows=result;draw();byId('regInfo').textContent=''}
+ catch{byId('regInfo').textContent='Não foi possível atualizar. Tente novamente.'}
+ }
+ const dialog=byId('regPreview'),form=byId('regForm');
+ function select(kind){
+ form.reset();form.hidden=!kind;byId('chooseKind').hidden=!!kind;byId('regResult').textContent='';
+ byId('regTitle').textContent=kind==='seller'?'Já sou revendedora':kind==='candidate'?'Quero ser revendedora':'Qual é o seu perfil?';
+ for(const el of form.querySelectorAll('[data-profile]')){el.hidden=el.dataset.profile!==kind;el.disabled=el.hidden}
+ }
+ byId('regPromoter').append(...team.map(t=>new Option(t,t)));
+ byId('regShow').onclick=()=>{select('');dialog.showModal()};
+ byId('regClose').onclick=()=>dialog.close();dialog.onclose=()=>select('');
+ byId('chooseSeller').onclick=()=>select('seller');byId('chooseCandidate').onclick=()=>select('candidate');
+ byId('regBack').onclick=()=>select('');
+ for(const [id,len] of [['regCpf',11],['regCep',8]])byId(id).oninput=e=>{
+ const v=e.target.value.replace(/\D/g,'').slice(0,len);
+ e.target.value=len===8?v.replace(/^(\d{5})(\d+)/,'$1-$2'):v.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3}\.\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,(m,a,b)=>v.length>9?a+'-'+b:m)
+ };
+ form.onsubmit=e=>{e.preventDefault();form.reset();byId('regResult').textContent='Teste concluído. Nenhum dado foi enviado.'};
+ byId('regKind').onchange=filter;byId('regSearch').oninput=filter;byId('regReload').onclick=load;
+ return {load}
+})();
 init();

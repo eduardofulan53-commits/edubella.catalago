@@ -9,9 +9,9 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
-<script defer src="backend-config.js"></script><script defer src="online-catalog.js"></script>
-<script defer src="app.js?v=4"></script>
-</head>
+<script defer src="backend-config.js"></script><script defer src="online-catalog.js?v=5"></script>
+<script defer src="app.js?v=5"></script>
+<style>.admin-tabs{overflow-x:auto}.admin-tabs .tab{flex:none}.regCols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-bottom:24px}.regCols section{padding:16px;border:1px solid var(--line);border-radius:12px;max-height:355px;overflow:auto}.regCols h3{font-size:16px;margin:0 0 10px}.regLine{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}.regLine strong,#regResult{color:var(--brand-dark)}#regPreview{width:min(440px,94vw);padding:18px;overflow:auto}#regPreview h2{margin:16px 0 6px}#regPreview .fields{margin-top:18px}#regPreview fieldset{border:0;padding:0;min-width:0;display:grid;gap:12px}#regPreview input,#regPreview select{font-size:16px}#regList .regLine>span{color:var(--brand-dark);flex-shrink:0}</style></head>
 <body>
 <header class="site-header">
   <div class="header-inner">
@@ -41,14 +41,27 @@
   <div class="admin-page">
     <div class="admin-heading"><div><button id="backCatalog" class="text-button">Voltar ao catálogo</button><h1>Administração</h1><p class="muted">Gerencie os produtos e a apresentação do catálogo.</p></div><button id="addProduct" class="primary-button">+ Novo produto</button></div>
     <div class="local-warning">Alterações salvas são publicadas no catálogo. <button class="text-button" id="logout">Sair da conta</button></div><div class="stats" id="adminStats"></div>
-    <div class="admin-tabs" role="group" aria-label="Seções administrativas"><button data-tab="products" class="tab active">Produtos</button><button data-tab="categories" class="tab">Categorias</button><button data-tab="banner" class="tab">Banner</button><button data-tab="data" class="tab">Backup</button></div>
+    <div class="admin-tabs" role="group" aria-label="Seções administrativas"><button data-tab="products" class="tab active">Produtos</button><button data-tab="people" class="tab">Cadastros</button><button data-tab="categories" class="tab">Categorias</button><button data-tab="banner" class="tab">Banner</button><button data-tab="data" class="tab">Backup</button></div>
     <section id="panel-products" class="admin-panel">
       <div class="admin-toolbar"><input type="search" id="adminSearch" placeholder="Buscar produto ou código" aria-label="Buscar produto"><select id="adminCategory" aria-label="Categoria"><option value="">Todas as categorias</option></select><select id="adminStatus" aria-label="Situação"><option value="">Todos os status</option><option value="active">Ativos</option><option value="inactive">Ocultos</option><option value="missing">Sem foto</option></select></div>
       <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Cores</th><th>Tamanhos</th><th>Status</th><th>Ações</th></tr></thead><tbody id="adminTable"></tbody></table></div><div class="more-wrapper"><button class="outline-button" id="adminMore" hidden>Mostrar mais</button><span id="adminCount" class="muted"></span></div>
     </section>
     <section id="panel-categories" class="admin-panel" hidden><h2>Categorias</h2><p class="muted">Organize os modelos. Renomear uma categoria também atualiza seus produtos.</p><form id="categoryForm" class="inline-form"><label for="categoryName" class="sr-only">Nova categoria</label><input id="categoryName" placeholder="Nome da nova categoria" required maxlength="50"><button class="primary-button">Adicionar categoria</button></form><div id="categoryList"></div></section>
     <section id="panel-banner" class="admin-panel" hidden><h2>Banner da página inicial</h2><form id="bannerForm" class="settings-form"><label>Título menor<input id="bannerEyebrow" required maxlength="60"></label><label>Título principal<input id="bannerTitle" required maxlength="100"></label><label>Texto de apoio<textarea id="bannerDescription" rows="3" maxlength="220" required></textarea></label><label>Imagem de fundo (opcional)<input id="bannerFile" type="file" accept="image/jpeg,image/png,image/webp"></label><div id="bannerPreview" class="banner-preview"></div><div class="form-actions"><button type="button" class="outline-button" id="removeBannerImage">Remover imagem personalizada</button><button class="primary-button">Salvar banner</button></div></form></section>
-    <section id="panel-data" class="admin-panel" hidden><h2>Exportar dados</h2><p>O arquivo inclui os dados dos produtos e links para as fotos. Guarde as imagens originais separadamente.</p><button id="exportData" class="primary-button">Exportar catálogo</button> <button id="exportLocal" class="outline-button">Exportar versão antiga deste aparelho</button></section>
+<section class="admin-panel" id="panel-people" hidden>
+<div class="admin-toolbar"><h2>Cadastros</h2><button class="outline-button" id="regReload">Atualizar</button><button class="primary-button" id="regShow">Testar cadastro</button></div>
+<p id="regInfo" role="status"></p><div id="regStats" class="stats"></div>
+<div class="regCols"><section><h3>Revendedoras por promotor</h3><div id="regTeam"></div></section><section><h3>Cadastros por cidade</h3><div id="regCities"></div></section></div>
+<div class="admin-toolbar"><input id="regSearch" aria-label="Pesquisar cadastros" type="search" placeholder="Nome, e-mail, cidade ou promotor"><select id="regKind" aria-label="Perfil"><option value="">Todos os perfis</option><option value="seller">Revendedoras</option><option value="candidate">Interessadas</option></select></div>
+<div id="regList"></div>
+<dialog class="confirm-dialog" id="regPreview"><div class="regLine"><strong>Prévia do cadastro</strong><button id="regClose" aria-label="Fechar" class="icon-button close-button">×</button></div>
+<h2 id="regTitle"></h2><p class="muted">Use dados fictícios. Este teste não salva nem envia informações.</p>
+<div id="chooseKind" class="fields"><button class="primary-button" id="chooseSeller">Já sou revendedora</button><button class="outline-button" id="chooseCandidate">Quero ser revendedora</button></div>
+<form id="regForm" class="fields" autocomplete="off" hidden>
+<label>Nome<input required maxlength="100"></label><label>Sobrenome<input required maxlength="100"></label><label>E-mail<input type="email" required maxlength="254"></label><label>Cidade onde mora<input required maxlength="100"></label>
+<fieldset data-profile="seller"><label>Quem atende você?<select id="regPromoter" required><option value="">Selecione o promotor</option></select></label></fieldset>
+<fieldset data-profile="candidate"><label>CPF<input id="regCpf" required inputmode="numeric" placeholder="000.000.000-00" pattern="[0-9]{3}[.][0-9]{3}[.][0-9]{3}[-][0-9]{2}"></label><label>CEP<input id="regCep" inputmode="numeric" required placeholder="00000-000" pattern="[0-9]{5}[-][0-9]{3}"></label></fieldset>
+<div id="regResult" role="status"></div><button class="primary-button">Concluir teste</button><button type="button" class="text-button" id="regBack">Trocar perfil</button></form></dialog></section><section id="panel-data" class="admin-panel" hidden><h2>Exportar dados</h2><p>O arquivo inclui os dados dos produtos e links para as fotos. Guarde as imagens originais separadamente.</p><button id="exportData" class="primary-button">Exportar catálogo</button> <button id="exportLocal" class="outline-button">Exportar versão antiga deste aparelho</button></section>
   </div>
 </main>
 <footer class="site-footer"><div class="footer-inner"><img src="assets/logo-completo.png" alt="Edubella"><div><strong>Catálogo digital</strong><p>Moda íntima feminina e masculina.</p></div></div><div class="footer-bottom">© Edubella · Catálogo digital</div></footer>
