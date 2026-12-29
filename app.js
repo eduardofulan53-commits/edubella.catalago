@@ -188,13 +188,13 @@ const registrations=(()=>{
  }
  function filter(){
  const k=byId('regKind').value,q=key(byId('regSearch').value);
- const list=rows.filter(r=>(!k||r.kind===k||r.kind==='candidate'&&((k==='pending'&&r.decision==='pending')||(k==='unread'&&!r.reviewed_notice)))&&key([r.first_name,r.last_name,r.email,r.city,r.promoter].join(' ')).includes(q));
- byId('regList').innerHTML=list.map(r=>'<div class="regLine"><div><strong>'+esc(r.first_name+' '+r.last_name)+'</strong><br>'+esc(r.email)+'<br>'+esc(phone(r.phone))+'<br>'+esc(r.city)+(r.promoter?' · '+esc(r.promoter):'')+'</div><span>'+labels[r.kind]+(r.kind==='candidate'?'<small>'+({pending:'Pendente',approved:'Aprovada',declined:'Desaprovada'})[r.decision]+'</small>'+(!r.reviewed_notice?'<button class="text-button" data-ack="'+esc(r.id)+'">Marcar como lida</button>':''):'')+'</span></div>').join('')||'<p class="muted">'+(rows.length?'Nenhum resultado.':'Ainda não há cadastros.')+'</p>';
+ const list=rows.filter(r=>(!k||r.kind===k||((k==='pending'&&r.decision==='pending')||(k==='unread'&&!r.reviewed_notice)))&&key([r.first_name,r.last_name,r.email,r.city,r.promoter].join(' ')).includes(q));
+ byId('regList').innerHTML=list.map(r=>'<div class="regLine"><div><strong>'+esc(r.first_name+' '+r.last_name)+'</strong><br>'+esc(r.email)+'<br>'+esc(phone(r.phone))+'<br>'+esc(r.city)+(r.promoter?' · '+esc(r.promoter):'')+'</div><span>'+labels[r.kind]+(r.kind==='candidate'?'<small>'+({pending:'Pendente',approved:'Aprovada',declined:'Desaprovada'})[r.decision]+'</small>'+(!r.reviewed_notice?'<button class="text-button" data-ack="'+esc(r.id)+'">Marcar como lida</button>':''):sellerDecision(r))+'</span></div>').join('')||'<p class="muted">'+(rows.length?'Nenhum resultado.':'Ainda não há cadastros.')+'</p>';
  }
  async function load(){
  if(!cloud.authorized)return;
  byId('regInfo').textContent='Consultando cadastros…';
- try{const result=await cloud.registrations();if(!cloud.authorized)return;rows=result;draw();notice(rows.filter(r=>r.kind==="candidate"&&!r.reviewed_notice).length);byId('regInfo').textContent=''}
+ try{const result=await cloud.registrations();if(!cloud.authorized)return;rows=result;draw();notice(rows.filter(r=>!r.reviewed_notice).length);byId('regInfo').textContent=''}
  catch{byId('regInfo').textContent='Não foi possível atualizar. Tente novamente.'}
  }
  function phone(v){
@@ -205,9 +205,16 @@ const registrations=(()=>{
  }
  byId('regPhone').oninput=e=>{e.target.value=phone(e.target.value)};
  const noticeButton=byId('regAlerts');
- function notice(n){noticeButton.hidden=!n;noticeButton.textContent=n===1?'1 nova interessada · Ver cadastro':n+' novas interessadas · Ver cadastros'}
+ function notice(n){noticeButton.hidden=!n;noticeButton.textContent=n===1?'1 novo cadastro · Ver':n+' novos cadastros · Ver'}
  noticeButton.onclick=()=>{byId('regKind').value='unread';byId('regSearch').value='';setTab('people');byId('regList').scrollIntoView({block:'center'})};
  byId('regList').onclick=async e=>{
+ const action=e.target.closest('[data-review]');
+ if(action){
+ const approve=action.dataset.review==='yes',id=action.dataset.id,r=rows.find(row=>row.id===id);
+ if(!r||!confirm((approve?'Aprovar':'Desaprovar')+' o cadastro de '+r.first_name+' '+r.last_name+'?'))return;
+ action.disabled=true;
+ try{if(!await cloud.review(id,approve))toast('Verifique se o cadastro já foi analisado.');await load()}catch{action.disabled=false;toast('Falha ao salvar decisão.')}return;
+ }
  const btn=e.target.closest('[data-ack]');if(!btn)return;
  btn.disabled=true;
  try{await cloud.acknowledge(btn.dataset.ack);await load()}catch{btn.disabled=false;toast('Não foi possível marcar como lida.')}
@@ -236,4 +243,31 @@ const registrations=(()=>{
  byId('regKind').onchange=filter;byId('regSearch').oninput=filter;byId('regReload').onclick=load;
  return {load,check}
 })();
-init();
+function sellerDecision(r){
+ if(r.decision!=='pending')return '<small>'+(r.decision==='approved'?'Aprovada':'Desaprovada')+'</small>';
+ return '<small>Pendente</small><button class="primary-button" data-review="yes" data-id="'+esc(r.id)+'">Aprovar</button> <button class="text-button" data-review="no" data-id="'+esc(r.id)+'">Desaprovar</button>'
+}
+function invitation(){
+ const match=location.hash.match(/^#convite=([a-f0-9-]{36})$/i);if(!match)return;
+ const code=match[1],box=$('inviteBox'),form=$('inviteForm'),msg=$('inviteMsg'),start=$('inviteStart'),go=$('igo'),check=$('icheck');
+ box.hidden=false;$('salesLink').hidden=true;$('iprom').innerHTML=$('regPromoter').innerHTML;
+ let timer,busy=false;
+ async function request(details=null){
+ if(busy)return;busy=true;clearTimeout(timer);check.disabled=$('isend').disabled=true;$('ierror').textContent='';
+ try{
+ const result=await cloud.invite(code,details);
+ if(result==='error'){$('ierror').textContent='Confira os dados. Se já enviou uma solicitação, fale com a Edubella.';return}
+ form.hidden=true;form.reset();start.hidden=result!=='ready';go.hidden=result!=='approved';check.hidden=result!=='pending';
+ $('salesLink').hidden=go.hidden;
+ msg.textContent=({ready:'Envie seu cadastro para a equipe da Edubella.',pending:'Cadastro recebido. Aguarde a aprovação da Edubella. Você pode voltar pelo mesmo link.',approved:'Cadastro aprovado! Agora você pode registrar suas vendas.',declined:'Cadastro não aprovado. Fale com a equipe da Edubella.',invalid:'Este convite expirou ou é inválido.'})[result]||'Confira o convite.';
+ if(result==='pending')timer=setTimeout(()=>{if(!document.hidden)request()},20000)
+ }catch{if(!form.hidden)$('ierror').textContent='Falha de conexão. Tente novamente.';else{msg.textContent='Não foi possível consultar o convite.';check.hidden=false}}
+ finally{busy=false;check.disabled=$('isend').disabled=false}
+ }
+ start.onclick=()=>{start.hidden=true;form.hidden=false;$('ifirst').focus()};
+ form.onsubmit=e=>{e.preventDefault();let phone=$('itel').value.replace(/[^0-9]/g,'');if(phone.startsWith('55')&&phone.length>=12)phone=phone.slice(2);
+ if(!/^[1-9][0-9]{9,10}$/.test(phone)){$('ierror').textContent='Informe o telefone com DDD.';return}
+ request({first_name:$('ifirst').value.trim(),last_name:$('ilast').value.trim(),city:$('icity').value.trim(),email:$('imail').value.trim(),phone,promoter:$('iprom').value})};
+ check.onclick=()=>request();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!check.hidden&&form.hidden)request()});request()
+}
+init();invitation();
