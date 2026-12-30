@@ -30,11 +30,23 @@ function summary(records){
  return '<div><span>Total vendido</span><strong>'+money(s.total)+'</strong></div><div><span>Comissão · '+s.rate+'%</span><strong>'+money(s.commission)+'</strong></div><div><span>Para a Edubella</span><strong>'+money(s.due)+'</strong></div><div class="balance"><div><span>Já recebido</span><b>'+money(s.paid)+'</b></div><div><span>A receber</span><b>'+money(s.open)+'</b></div><div><span>Disponível agora</span><b>'+money(s.available)+'</b></div></div>'+(s.short?'<small style="color:white;grid-column:1/-1">Faltam receber '+money(s.short)+' para cobrir o repasse.</small>':'')
 }
 function record(r,i,active){
- return '<details class="record"><summary>'+esc(fmt(r.date))+' · '+(r.mode==='batch'?'Caderno':'Venda')+' · '+money(sum(r.items))+'</summary>'+r.items.map(p=>'<div>'+p.qty+' × '+esc(p.name)+' · '+money(p.unit*p.qty)+'</div>').join('')+'<small>Recebido '+money(r.paid)+' · A receber '+money(sum(r.items)-r.paid)+'</small>'+(active?'<div class="buttons"><button class="link" data-edit="'+i+'">Editar / receber</button><button class="link delete" data-del="'+i+'">Excluir</button></div>':'')+'</details>'
+ const open=sum(r.items)-r.paid;
+ const who=r.customer?esc(r.customer)+' · ':'';
+ const status=open?'<span class="owed">A receber '+money(open)+'</span>':'<span>Pago</span>';
+ return '<details class="record"><summary>'+who+esc(fmt(r.date))+' · '+(r.mode==='batch'?'Caderno':'Venda')+' · '+money(sum(r.items))+status+'</summary>'+r.items.map(p=>'<div>'+p.qty+' × '+esc(p.name)+' · '+money(p.unit*p.qty)+'</div>').join('')+'<small>Recebido '+money(r.paid)+' · A receber '+money(sum(r.items)-r.paid)+'</small>'+(active?'<div class="buttons"><button class="link" data-edit="'+i+'">Editar / receber</button><button class="link delete" data-del="'+i+'">Excluir</button></div>':'')+'</details>'
+}
+function historyList(){
+ const term=norm($('lookup').value);
+ const matches=data.sales.map((r,i)=>{
+  if(!norm(r.customer||'').includes(term)||($('pendingOnly').checked&&sum(r.items)<=r.paid))return '';
+  return record(r,i,true)
+ }).reverse().join('');
+ $('records').innerHTML=matches||'<p class="hint">'+(data.sales.length?'Nenhuma venda corresponde à busca neste período.':'Nenhuma venda registrada neste período.')+'</p>'
 }
 function render(){
  $('totals').innerHTML=summary(data.sales);
- $('records').innerHTML=data.sales.map((r,i)=>record(r,i,true)).reverse().join('')||'<p class="hint">Nenhuma venda registrada neste período.</p>';
+ $('historyTools').hidden=!data.sales.length;
+ historyList();
  $('archive').innerHTML=data.archive.map(a=>'<details><summary>Período encerrado em '+esc(fmt(a.date))+' · '+money(stats(a.sales).total)+'</summary><div class="heroSales">'+summary(a.sales)+'</div>'+a.sales.map((r,i)=>record(r,i,false)).join('')+'</details>').join('');
  $('closePeriod').disabled=!data.sales.length;$('download').disabled=!data.sales.length&&!data.archive.length
 }
@@ -69,11 +81,13 @@ function drawCart(){
  recalc()
 }
 function reset(){
- cart=[];edit=-1;$('date').value=today();$('payment').value='';$('paid').value='';$('amountLabel').hidden=true;setMode(mode);drawCart()
+ cart=[];edit=-1;$('customer').value='';$('date').value=today();$('payment').value='';$('paid').value='';$('amountLabel').hidden=true;setMode(mode);drawCart()
 }
 function jump(id){$(id).scrollIntoView({block:'start',behavior:'smooth'})}
 function decimal(n){return (n/100).toFixed(2).replace('.',',')}
 function bind(){
+ $('lookup').oninput=$('pendingOnly').onchange=historyList;
+ $('paid').oninput=()=>recalc();
  $('search').oninput=$('category').onchange=showProducts;
  $('single').onclick=()=>setMode('single');$('batch').onclick=()=>setMode('batch');
  $('cartJump').onclick=()=>jump('cartPanel');
@@ -91,27 +105,28 @@ function bind(){
  $('save').onclick=()=>{
  const total=recalc(),pay=$('payment').value,date=$('date').value;if($('save').disabled)return;
  const paid=pay==='full'?total:pay==='none'?0:cents($('paid').value);
- if(!date||date>today())return $('error').textContent='Confira a data do lançamento.';
- if(!pay||paid===null||pay==='partial'&&(paid<=0||paid>=total))return $('error').textContent='Confira o pagamento. O valor parcial deve ficar entre zero e o subtotal.';
- const sales=data.sales.slice();sales[edit<0?sales.length:edit]={date,items:items(),paid,mode};
+ if(!date||date.length!==10||date>today())return $('error').textContent='Confira a data do lançamento.';
+ if(!pay)return $('error').textContent='Selecione como a cliente pagou.';
+ if(paid===null||pay==='partial'&&(paid<=0||paid>=total))return $('error').textContent='Confira o pagamento. O valor parcial deve ficar entre zero e o subtotal.';
+ const sales=data.sales.slice();sales[edit<0?sales.length:edit]={date,items:items(),paid,mode,customer:$('customer').value.trim().slice(0,80)};
  if(!commit({...data,sales}))return;
- warn(edit<0?'Lançamento salvo.':'Lançamento atualizado.');reset();render();$('search').value='';$('category').value='';if(products.length)showProducts();jump('totals')
+ warn(edit<0?'Lançamento salvo.':'Lançamento atualizado.');reset();$('lookup').value='';$('pendingOnly').checked=false;render();$('search').value='';$('category').value='';if(products.length)showProducts();jump('totals')
  };
  $('records').onclick=e=>{
  const d=e.target.dataset;if(!('edit'in d||'del'in d))return;
  if(edit>=0||cart.length)return alert('Salve ou limpe o lançamento em andamento primeiro.');
  if('del'in d){if(confirm('Excluir este lançamento e recalcular o período?')&&commit({...data,sales:data.sales.filter((_,i)=>i!==+d.del)})){render();warn('Lançamento excluído.')}return}
- edit=+d.edit;const r=data.sales[edit];cart=r.items.map(i=>({...i,price:decimal(i.unit)}));setMode(r.mode);drawCart();$('date').value=r.date;$('paid').value=decimal(r.paid);$('payment').value=r.paid===sum(r.items)?'full':r.paid?'partial':'none';$('payment').onchange();jump('cartPanel')
+ edit=+d.edit;const r=data.sales[edit];cart=r.items.map(i=>({...i,price:decimal(i.unit)}));$('customer').value=r.customer||'';setMode(r.mode);drawCart();$('date').value=r.date;$('paid').value=decimal(r.paid);$('payment').value=r.paid===sum(r.items)?'full':r.paid?'partial':'none';$('payment').onchange();jump('cartPanel')
  };
  $('closePeriod').onclick=()=>{
  if(cart.length||edit>=0)return alert('Conclua o lançamento em andamento primeiro.');
  if(!data.sales.length)return;
  const due=stats(data.sales).open;
- if(confirm((due?'Ainda há '+money(due)+' a receber. ':'')+'Encerrar o período? As vendas vão para o histórico somente para consulta, e a calculadora começa do zero.')&&commit({sales:[],archive:[{date:today(),sales:data.sales},...data.archive]})){reset();render();warn('Período encerrado.');jump('totals')}
+ if(confirm((due?'Ainda há '+money(due)+' a receber. ':'')+'Encerrar o período? As vendas vão para o histórico somente para consulta, e a calculadora começa do zero.')&&commit({sales:[],archive:[{date:today(),sales:data.sales},...data.archive]})){reset();$('lookup').value='';$('pendingOnly').checked=false;render();warn('Período encerrado.');jump('totals')}
  };
  $('download').onclick=()=>{
  const report=[{sales:data.sales},...data.archive].map(a=>{
- const s=stats(a.sales);return [a.date?'Encerrado em '+fmt(a.date):'Período aberto','Vendido '+money(s.total),'Comissão '+s.rate+'% '+money(s.commission),'Edubella '+money(s.due),'Recebido '+money(s.paid),'A receber '+money(s.open),...a.sales.map(r=>'\n'+fmt(r.date)+' · '+(r.mode==='batch'?'Caderno':'Venda')+' · '+money(sum(r.items))+' · Recebido '+money(r.paid)+'\n'+r.items.map(p=>p.id+' '+p.name+' · '+p.qty+' x '+money(p.unit)).join('\n'))].join('\n')
+ const s=stats(a.sales);return [a.date?'Encerrado em '+fmt(a.date):'Período aberto','Vendido '+money(s.total),'Comissão '+s.rate+'% '+money(s.commission),'Edubella '+money(s.due),'Recebido '+money(s.paid),'A receber '+money(s.open),...a.sales.map(r=>'\n'+(r.customer?'Cliente: '+r.customer+' · ':'')+fmt(r.date)+' · '+(r.mode==='batch'?'Caderno':'Venda')+' · '+money(sum(r.items))+' · Recebido '+money(r.paid)+' · A receber '+money(sum(r.items)-r.paid)+'\n'+r.items.map(p=>p.id+' '+p.name+' · '+p.qty+' x '+money(p.unit)).join('\n'))].join('\n')
  }).join('\n\n-----------------\n\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeffEdubella · Vendas\n'+report],{type:'text/plain;charset=utf-8'}));a.download='Vendas-Edubella-'+today()+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  };

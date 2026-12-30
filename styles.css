@@ -27,3 +27,19 @@ dialog{border:0;padding:0;border-radius:15px;box-shadow:0 28px 100px #30212a50;m
 .size-entry button{white-space:nowrap}
 .detail-variants{display:flex;flex-direction:column;gap:7px;min-width:0;align-items:flex-start}
 .detail-info{flex-wrap:wrap}
+
+
+dialog{max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+.dialog-top{position:sticky;top:0;background:white;z-index:2}
+#photoTools{padding:14px 15px 0;display:flex;flex-wrap:wrap;gap:8px}
+#photoTools .primary-button,#photoTools .outline-button{flex:1 1 118px;padding:10px 6px;min-height:44px;text-decoration:none}
+#photoHint{width:100%;color:var(--muted)}
+#photoHint:empty{display:none}
+.detail-photo{height:clamp(150px,calc(90dvh - 232px),560px)}
+.fields fieldset,.edit-layout>*,.fields,.dialog-top>div,.form-row>*,#inviteForm>*,.regLine>*{min-width:0}
+.detail-variants,.product-name,.regLine,.detail-info,.dialog-top{overflow-wrap:anywhere}
+@media(max-width:740px){
+ input:not([type=checkbox]):not([type=color]):not([type=file]),select,textarea{font-size:16px}
+ .form-actions,.admin-toolbar,.regLine{flex-wrap:wrap}
+}
+@media(max-height:430px){.dialog-top{position:static}}
